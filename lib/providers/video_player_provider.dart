@@ -64,6 +64,7 @@ class VideoPlayerNotifier extends StateNotifier<MediaControlsWrapper> {
       updatePlaying(value.playing);
       updatePosition(value.position);
       updateDuration(value.duration);
+      updateCompleted(value.completed);
     });
 
     subscriptions.add(subscription);
@@ -71,6 +72,9 @@ class VideoPlayerNotifier extends StateNotifier<MediaControlsWrapper> {
 
   Future<void> updateBuffering(bool event) async =>
       mediaState.update((state) => state.buffering == event ? state : state.copyWith(buffering: event));
+
+  Future<void> updateCompleted(bool event) async =>
+      mediaState.update((state) => state.completed == event ? state : state.copyWith(completed: event));
 
   Future<void> updateBuffer(Duration buffer) async {
     mediaState.update(
@@ -143,6 +147,7 @@ class VideoPlayerNotifier extends StateNotifier<MediaControlsWrapper> {
           state: useMinimizedPlayer ? VideoPlayerState.minimized : VideoPlayerState.fullScreen,
           fullScreen: !useMinimizedPlayer,
           buffering: true,
+          completed: false,
           errorPlaying: false,
           skippedSegments: {},
           position: effectiveStartPosition,

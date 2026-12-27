@@ -52,12 +52,12 @@ class SeriesDetailViewNotifier extends StateNotifier<SeriesModel?> {
 
       state = newState;
 
-      final seasons = await api.showsSeriesIdSeasonsGet(
+      final seasonsFuture = api.showsSeriesIdSeasonsGet(
         seriesId: seriesModel.id,
         enableUserData: false,
       );
 
-      final episodes = await api.showsSeriesIdEpisodesGet(
+      final episodesFuture = api.showsSeriesIdEpisodesGet(
         seriesId: seriesModel.id,
         enableUserData: true,
         fields: [
@@ -68,49 +68,66 @@ class SeriesDetailViewNotifier extends StateNotifier<SeriesModel?> {
         ],
       );
 
+      final (seasons, episodes) = await (seasonsFuture, episodesFuture).wait;
+      if (!mounted) return response;
+
       final newEpisodes = EpisodeModel.episodesFromDto(
         episodes.body?.items,
         ref,
       );
 
-      List<BaseItemDto> specialFeatures;
-      try {
-        specialFeatures = (await api.itemsItemIdSpecialFeaturesGet(itemId: seriesModel.id)).body ?? [];
-      } on Exception catch (e, s) {
-        specialFeatures = [];
-        log("Failed to get special features for series id ${seriesModel.id} due to $e",
-            level: logging.Level.WARNING.value, error: e, stackTrace: s);
-      }
-
       final episodesCanDownload = newEpisodes.any((episode) => episode.canDownload == true);
 
       newState = newState.copyWith(
-          seasons: SeasonModel.seasonsFromDto(seasons.body?.items, ref).map(
-            (element) {
-              final unPlayedCount = newEpisodes
-                  .where((episode) =>
-                      episode.season == element.season &&
-                      episode.status == EpisodeStatus.available &&
-                      episode.userData.played == false)
-                  .length;
-              return element.copyWith(
-                canDownload: true,
-                episodes: newEpisodes.where((episode) => episode.season == element.season).toList(),
-                userData: UserData(
-                  unPlayedItemCount: unPlayedCount,
-                  played: unPlayedCount == 0,
-                ),
-              );
-            },
-          ).toList(),
-          specialFeatures: SpecialFeatureModel.specialFeaturesFromDto(specialFeatures, ref));
-
-      newState = newState.copyWith(
+        seasons: SeasonModel.seasonsFromDto(seasons.body?.items, ref).map(
+          (element) {
+            final unPlayedCount = newEpisodes
+                .where((episode) =>
+                    episode.season == element.season &&
+                    episode.status == EpisodeStatus.available &&
+                    episode.userData.played == false)
+                .length;
+            return element.copyWith(
+              canDownload: true,
+              episodes: newEpisodes.where((episode) => episode.season == element.season).toList(),
+              userData: UserData(
+                unPlayedItemCount: unPlayedCount,
+                played: unPlayedCount == 0,
+              ),
+            );
+          },
+        ).toList(),
         canDownload: episodesCanDownload,
         availableEpisodes: newEpisodes,
       );
 
-      final related = await ref.read(relatedUtilityProvider).relatedContent(seriesModel.id);
+      // Publish seasons and episodes immediately so the episode strip renders without
+      // waiting on secondary calls (special features, related, seerr).
+      state = newState;
+
+      final specialFeaturesFuture = () async {
+        try {
+          return (await api.itemsItemIdSpecialFeaturesGet(itemId: seriesModel.id)).body ?? <BaseItemDto>[];
+        } catch (e, s) {
+          log("Failed to get special features for series id ${seriesModel.id} due to $e",
+              level: logging.Level.WARNING.value, error: e, stackTrace: s);
+          return <BaseItemDto>[];
+        }
+      }();
+
+      final relatedFuture = () async {
+        try {
+          return (await ref.read(relatedUtilityProvider).relatedContent(seriesModel.id)).body ?? <ItemBaseModel>[];
+        } catch (e, s) {
+          log("Failed to get related content for series id ${seriesModel.id} due to $e",
+              level: logging.Level.WARNING.value, error: e, stackTrace: s);
+          return <ItemBaseModel>[];
+        }
+      }();
+
+      final (specialFeatures, relatedItems) = await (specialFeaturesFuture, relatedFuture).wait;
+      if (!mounted) return response;
+
       List<SeerrDashboardPosterModel> seerrRelated = const [];
       List<SeerrDashboardPosterModel> seerrRecommended = const [];
 
@@ -118,28 +135,36 @@ class SeriesDetailViewNotifier extends StateNotifier<SeriesModel?> {
 
       final seerrCreds = ref.read(userProvider)?.seerrCredentials;
       if (seerrCreds?.isConfigured == true) {
-        final tmdbId = newState.tmdbId;
+        final tmdbId = (state ?? newState).tmdbId;
         if (tmdbId != null) {
-          final seerr = ref.read(seerrApiProvider);
-          seerrRelated = await seerr.discoverRelatedSeries(tmdbId: tmdbId);
-          seerrRecommended = await seerr.discoverRecommendedSeries(tmdbId: tmdbId);
-          final seerrPoster = await seerr.fetchDashboardPosterFromIds(
-            tmdbId: tmdbId,
-            mediaType: SeerrMediaType.tvshow,
-          );
-          final status = seerrPoster?.mediaInfo?.mediaStatus;
-          if (status != SeerrMediaStatus.unknown) {
-            final seerrServerUrl = ref.read(userProvider.select((value) => value?.seerrCredentials?.serverUrl));
-            seerrUrl = '${seerrServerUrl}tv/$tmdbId';
+          try {
+            final seerr = ref.read(seerrApiProvider);
+            seerrRelated = await seerr.discoverRelatedSeries(tmdbId: tmdbId);
+            seerrRecommended = await seerr.discoverRecommendedSeries(tmdbId: tmdbId);
+            final seerrPoster = await seerr.fetchDashboardPosterFromIds(
+              tmdbId: tmdbId,
+              mediaType: SeerrMediaType.tvshow,
+            );
+            final status = seerrPoster?.mediaInfo?.mediaStatus;
+            if (status != SeerrMediaStatus.unknown) {
+              final seerrServerUrl = ref.read(userProvider.select((value) => value?.seerrCredentials?.serverUrl));
+              seerrUrl = '${seerrServerUrl}tv/$tmdbId';
+            }
+          } catch (e, s) {
+            log("Failed to get Seerr metadata for series id ${seriesModel.id} due to $e",
+                level: logging.Level.WARNING.value, error: e, stackTrace: s);
           }
         }
       }
 
-      state = newState.copyWith(
-        related: related.body,
+      if (!mounted) return response;
+      final current = state ?? newState;
+      state = current.copyWith(
+        specialFeatures: SpecialFeatureModel.specialFeaturesFromDto(specialFeatures, ref),
+        related: relatedItems,
         seerrRelated: seerrRelated,
         seerrRecommended: seerrRecommended,
-        overview: state?.overview.copyWith(
+        overview: current.overview.copyWith(
           seerrUrl: seerrUrl,
         ),
       );

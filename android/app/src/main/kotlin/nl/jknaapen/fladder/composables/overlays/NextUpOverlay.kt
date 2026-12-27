@@ -78,7 +78,7 @@ internal fun NextUpOverlay(
 
     var nextUpVisible by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    var timeUntilNextVideo by remember { mutableIntStateOf(30) }
+    var timeUntilNextVideo by remember { mutableIntStateOf(10) }
 
     fun reInitNextUp() {
         nextUpVisible = false
@@ -88,21 +88,18 @@ internal fun NextUpOverlay(
     LaunchedEffect(isConditionMet) {
         if (isConditionMet && !nextUpVisible && !disableUntilNextVideo) {
             nextUpVisible = true
-            timeUntilNextVideo = 30
+            timeUntilNextVideo = 10
             focusRequester.requestFocus()
         } else if (!isConditionMet) {
             nextUpVisible = false
         }
     }
 
-    val isBuffering by VideoPlayerObject.buffering.collectAsState(true)
-
     LaunchedEffect(nextVideo) {
         reInitNextUp()
     }
 
     fun loadNextVideo() {
-        if (isBuffering) return
         VideoPlayerObject.videoPlayerControls?.loadNextVideo {}
         reInitNextUp()
     }

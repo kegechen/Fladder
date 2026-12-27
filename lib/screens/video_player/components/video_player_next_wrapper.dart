@@ -42,15 +42,17 @@ class VideoPlayerNextWrapper extends ConsumerStatefulWidget {
 class _VideoPlayerNextWrapperState extends ConsumerState<VideoPlayerNextWrapper> {
   bool show = false;
   bool showOverwrite = false;
+  bool _handledCompleted = false;
+  bool _isClosing = false;
   late RestartableTimerController timerController =
-      RestartableTimerController(const Duration(seconds: 30), const Duration(milliseconds: 33), onTimeout: onTimeOut);
+      RestartableTimerController(const Duration(seconds: 10), const Duration(milliseconds: 33), onTimeout: onTimeOut);
 
   void onTimeOut() {
     timerController.cancel();
     if (showOverwrite == true) return;
     final nextUp = ref.read(playBackModel.select((value) => value?.nextVideo));
     if (nextUp != null) {
-      ref.read(playbackModelHelper).loadNewVideo(nextUp);
+      ref.read(videoPlayerProvider).loadNextVideo();
     }
     hideNextUp();
   }
@@ -71,10 +73,32 @@ class _VideoPlayerNextWrapperState extends ConsumerState<VideoPlayerNextWrapper>
   }
 
   void determineShow(MediaPlaybackModel model) {
-    final playerState = ref.watch(mediaPlaybackProvider.select((value) => value.state));
+    final playerState = ref.read(mediaPlaybackProvider.select((value) => value.state));
     if (playerState != VideoPlayerState.fullScreen) {
       showOverwrite = false;
       show = false;
+      _handledCompleted = false;
+      return;
+    }
+
+    if (!model.completed) {
+      _handledCompleted = false;
+    } else if (!_handledCompleted) {
+      _handledCompleted = true;
+      timerController.cancel();
+      final autoNextType = ref.read(videoPlayerSettingsProvider.select((value) => value.nextVideoType));
+      final nextUp = ref.read(playBackModel.select((value) => value?.nextVideo));
+      if (nextUp != null && autoNextType != AutoNextType.off) {
+        if (mounted) {
+          setState(() {
+            show = false;
+            showOverwrite = false;
+          });
+        }
+        ref.read(videoPlayerProvider).loadNextVideo();
+      } else {
+        closePlayer();
+      }
       return;
     }
 
@@ -122,10 +146,14 @@ class _VideoPlayerNextWrapperState extends ConsumerState<VideoPlayerNextWrapper>
   }
 
   Future<void> closePlayer() async {
+    if (_isClosing) return;
+    _isClosing = true;
     clearOverlaySettings();
     ref.read(videoPlayerProvider).stop();
     await WidgetsBinding.instance.endOfFrame;
-    if (context.mounted) Navigator.of(context).pop();
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> clearOverlaySettings() async {

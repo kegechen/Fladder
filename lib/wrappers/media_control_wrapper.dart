@@ -77,6 +77,7 @@ class MediaControlsWrapper extends BaseAudioHandler implements VideoPlayerContro
   bool _isAudioQueueMode = false;
   bool _wakelockEnabled = false;
   bool _lastCompleted = false;
+  bool _switchingVideo = false;
   int _skipSteps = 0;
   bool _skipQueued = false;
   bool _skipHardCut = false;
@@ -529,9 +530,21 @@ class MediaControlsWrapper extends BaseAudioHandler implements VideoPlayerContro
 
     await super.stop();
 
-    // Small delay so we don't post right after playback/progress update
-    await Future.delayed(const Duration(seconds: 1));
-    await playbackModel.playbackStopped(position, totalDuration, ref);
+    if (keepMediaSession) {
+      // Trigger playbackStopped immediately (so synchronous cleanup like TvPlaybackModel.stopTracking
+      // runs before the next item starts), bounded by a short timeout to avoid delaying episode switches.
+      try {
+        await playbackModel
+            .playbackStopped(position, totalDuration, ref)
+            .timeout(const Duration(milliseconds: 500));
+      } catch (e) {
+        log('Background playbackStopped did not complete within 500ms: $e');
+      }
+    } else {
+      // Small delay so we don't post right after playback/progress update
+      await Future.delayed(const Duration(seconds: 1));
+      await playbackModel.playbackStopped(position, totalDuration, ref);
+    }
   }
 
   Future<void> playOrPause() async {
@@ -603,16 +616,28 @@ class MediaControlsWrapper extends BaseAudioHandler implements VideoPlayerContro
   //Native player calls
   @override
   Future<void> loadNextVideo() async {
+    if (_switchingVideo) return;
     final nextVideo = ref.read(playBackModel.select((value) => value?.nextVideo));
-    final buffering = ref.read(mediaPlaybackProvider.select((value) => value.buffering));
-    if (nextVideo != null && !buffering) ref.read(playbackModelHelper).loadNewVideo(nextVideo);
+    if (nextVideo == null) return;
+    _switchingVideo = true;
+    try {
+      await ref.read(playbackModelHelper).loadNewVideo(nextVideo);
+    } finally {
+      _switchingVideo = false;
+    }
   }
 
   @override
   Future<void> loadPreviousVideo() async {
+    if (_switchingVideo) return;
     final previousVideo = ref.read(playBackModel.select((value) => value?.previousVideo));
-    final buffering = ref.read(mediaPlaybackProvider.select((value) => value.buffering));
-    if (previousVideo != null && !buffering) ref.read(playbackModelHelper).loadNewVideo(previousVideo);
+    if (previousVideo == null) return;
+    _switchingVideo = true;
+    try {
+      await ref.read(playbackModelHelper).loadNewVideo(previousVideo);
+    } finally {
+      _switchingVideo = false;
+    }
   }
 
   @override

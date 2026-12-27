@@ -113,8 +113,10 @@ class NativePlayer extends BasePlayer implements VideoPlayerListenerCallback {
     lastState = lastState.update(
       playing: state.playing,
       position: Duration(milliseconds: state.position),
+      duration: state.duration > 0 ? Duration(milliseconds: state.duration) : lastState.duration,
       buffer: Duration(milliseconds: state.buffered),
       buffering: state.buffering,
+      completed: state.completed,
     );
     _stateController.add(lastState);
   }

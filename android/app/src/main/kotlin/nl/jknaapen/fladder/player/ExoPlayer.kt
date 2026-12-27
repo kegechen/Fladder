@@ -1,6 +1,8 @@
 package nl.jknaapen.fladder.player
 
+import AutoNextType
 import PlaybackState
+import PlaybackType
 import android.app.ActivityManager
 import android.os.Handler
 import android.os.Looper
@@ -24,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.getSystemService
-import androidx.core.os.postDelayed
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -111,13 +112,17 @@ internal fun ExoPlayer(
 
     val exoPlayer = remember {
         val builder = ExoPlayer.Builder(context, renderersFactory)
-        if (PlayerSettingsObject.settings.value?.lowResourceMode == true) {
-            builder.setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setTargetBufferBytes(LOW_RESOURCE_BUFFER_BYTES)
-                    .build()
+        val loadControlBuilder = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                15_000, // minBufferMs
+                50_000, // maxBufferMs
+                500,    // bufferForPlaybackMs (fast LAN/direct startup vs 2500ms default)
+                1_000   // bufferForPlaybackAfterRebufferMs
             )
+        if (PlayerSettingsObject.settings.value?.lowResourceMode == true) {
+            loadControlBuilder.setTargetBufferBytes(LOW_RESOURCE_BUFFER_BYTES)
         }
+        builder.setLoadControl(loadControlBuilder.build())
         builder
             .setTrackSelector(trackSelector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
@@ -157,6 +162,12 @@ internal fun ExoPlayer(
     val activity = LocalActivity.current
 
     DisposableEffect(exoPlayer) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        var lastHandledEndedItemId: String? = null
+        var pendingFinishRunnable: Runnable? = null
+        var pendingTracksRunnable: Runnable? = null
+        var disposed = false
+
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 activity?.window?.let {
@@ -181,6 +192,41 @@ internal fun ExoPlayer(
                         failed = playbackState == Player.STATE_IDLE
                     )
                 )
+
+                if (playbackState != Player.STATE_ENDED) {
+                    pendingFinishRunnable?.let { mainHandler.removeCallbacks(it) }
+                    pendingFinishRunnable = null
+                }
+
+                if (playbackState == Player.STATE_READY) {
+                    val activeId = VideoPlayerObject.implementation.playbackData.value?.currentItem?.id
+                    val nearStartOrMiddle = exoPlayer.duration <= 0L || exoPlayer.currentPosition < exoPlayer.duration - 2_000L
+                    if (nearStartOrMiddle || (activeId != null && activeId != lastHandledEndedItemId)) {
+                        lastHandledEndedItemId = null
+                    }
+                } else if (playbackState == Player.STATE_ENDED) {
+                    val currentData = VideoPlayerObject.implementation.playbackData.value
+                    if (currentData != null && currentData.mediaInfo.playbackType != PlaybackType.TV) {
+                        val itemId = currentData.currentItem.id
+                        if (itemId != lastHandledEndedItemId) {
+                            lastHandledEndedItemId = itemId
+                            val autoNextEnabled = PlayerSettingsObject.settings.value?.autoNextType != AutoNextType.OFF
+                            if (currentData.nextVideo != null && autoNextEnabled) {
+                                VideoPlayerObject.videoPlayerControls?.loadNextVideo {}
+                            } else {
+                                exoPlayer.pause()
+                                pendingFinishRunnable?.let { mainHandler.removeCallbacks(it) }
+                                val finishTask = Runnable {
+                                    if (!disposed && activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                                        activity.finish()
+                                    }
+                                }
+                                pendingFinishRunnable = finishTask
+                                mainHandler.postDelayed(finishTask, 250L)
+                            }
+                        }
+                    }
+                }
             }
 
             override fun onEvents(player: Player, events: Player.Events) {
@@ -207,19 +253,26 @@ internal fun ExoPlayer(
                 if (!subsInitialized) {
                     VideoPlayerObject.implementation.subsInitialized = true
                     val playbackData = VideoPlayerObject.implementation.playbackData.value
-                    Handler(Looper.getMainLooper()).postDelayed(delayInMillis = 1.seconds.inWholeMilliseconds) {
+                    pendingTracksRunnable?.let { mainHandler.removeCallbacks(it) }
+                    val tracksTask = Runnable {
+                        if (disposed) return@Runnable
                         playbackData?.let {
                             exoPlayer.properlySetSubAndAudioTracks(it)
                         }
                         VideoPlayerObject.exoSubTracks.value = subTracks
                         VideoPlayerObject.exoAudioTracks.value = audioTracks
                     }
+                    pendingTracksRunnable = tracksTask
+                    mainHandler.postDelayed(tracksTask, 150L)
                 }
 
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
+            disposed = true
+            pendingFinishRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingTracksRunnable?.let { mainHandler.removeCallbacks(it) }
             exoPlayer.removeListener(listener)
         }
     }

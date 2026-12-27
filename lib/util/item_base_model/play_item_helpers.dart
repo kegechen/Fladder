@@ -606,6 +606,7 @@ extension ItemBaseModelExtensions on ItemBaseModel? {
     WidgetRef ref, {
     Duration? startPosition,
     bool showPlaybackOption = false,
+    List<ItemBaseModel>? libraryQueue,
   }) async =>
       switch (this) {
         PhotoAlbumModel album => album.play(context, ref),
@@ -620,7 +621,14 @@ extension ItemBaseModelExtensions on ItemBaseModel? {
           ),
         BookModel book => book.play(context, ref),
         ChannelModel channel => channel.play(context, ref),
-        _ => _default(context, this, ref, startPosition: startPosition, showPlaybackOption: showPlaybackOption),
+        _ => _default(
+            context,
+            this,
+            ref,
+            startPosition: startPosition,
+            showPlaybackOption: showPlaybackOption,
+            libraryQueue: libraryQueue,
+          ),
       };
 
   Future<void> _default(
@@ -629,12 +637,14 @@ extension ItemBaseModelExtensions on ItemBaseModel? {
     WidgetRef ref, {
     Duration? startPosition,
     bool showPlaybackOption = false,
+    List<ItemBaseModel>? libraryQueue,
   }) async {
     if (itemModel == null) return;
 
     final op = CancelableOperation.fromFuture(ref.read(playbackModelHelper).createPlaybackModel(
           context,
           itemModel,
+          libraryQueue: libraryQueue,
           showPlaybackOptions: showPlaybackOption,
           startPosition: startPosition,
         ));

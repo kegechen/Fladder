@@ -179,7 +179,7 @@ class PlaybackModelHelper {
     if (newModel == null) return null;
     final advancedQueue = currentModel?.playbackQueue.advanceFromCurrentTo(currentModel.item.id, newItem.id);
     final modelToLoad = advancedQueue != null ? newModel.updatePlaybackQueue(advancedQueue) : newModel;
-    ref.read(videoPlayerProvider.notifier).loadPlaybackItem(modelToLoad, Duration.zero);
+    await ref.read(videoPlayerProvider.notifier).loadPlaybackItem(modelToLoad, Duration.zero);
     return modelToLoad;
   }
 
@@ -259,17 +259,26 @@ class PlaybackModelHelper {
       final userId = ref.read(userProvider)?.id;
       if (userId?.isEmpty == true) return null;
 
-      final queue = oldModel?.queue ?? libraryQueue ?? await collectQueue(item);
       final effectiveQueueSource = oldModel?.queueSource ?? queueSource;
 
-      final firstItemToPlay = switch (item) {
-        SeriesModel _ || SeasonModel _ => (queue.whereType<EpisodeModel>().toList().nextUp),
-        _ => item,
-      };
+      final List<ItemBaseModel> queue;
+      final ItemBaseModel? firstItemToPlay;
+      final Response<ItemBaseModel> fullItemResponse;
 
-      if (firstItemToPlay == null) return null;
-
-      final fullItemResponse = await api.usersUserIdItemsItemIdGet(itemId: firstItemToPlay.id);
+      if (item is SeriesModel || item is SeasonModel) {
+        queue = oldModel?.queue ?? libraryQueue ?? await collectQueue(item);
+        firstItemToPlay = queue.whereType<EpisodeModel>().toList().nextUp;
+        if (firstItemToPlay == null) return null;
+        fullItemResponse = await api.usersUserIdItemsItemIdGet(itemId: firstItemToPlay.id);
+      } else {
+        firstItemToPlay = item;
+        final queueFuture =
+            oldModel?.queue != null ? Future.value(oldModel!.queue) : (libraryQueue != null ? Future.value(libraryQueue) : collectQueue(item));
+        final fullItemFuture = api.usersUserIdItemsItemIdGet(itemId: firstItemToPlay.id);
+        final (resolvedQueue, resolvedFullItem) = await (queueFuture, fullItemFuture).wait;
+        queue = resolvedQueue;
+        fullItemResponse = resolvedFullItem;
+      }
 
       final fullItem = fullItemResponse.body;
 
@@ -395,7 +404,9 @@ class PlaybackModelHelper {
           ref.read(videoPlayerSettingsProvider.select((value) => value.wantedPlayer == PlayerOptions.nativePlayer));
       final isExternalSub = newStreamModel?.currentSubStream?.isExternal == true;
 
-      final Response<PlaybackInfoResponse> response = await api.itemsItemIdPlaybackInfoPost(
+      // Run PlaybackInfo alongside optional auxiliary requests (media segments & trickplay)
+      // with short timeouts so slow/unsupported endpoints never delay video startup.
+      final playbackInfoFuture = api.itemsItemIdPlaybackInfoPost(
         itemId: item.id,
         body: PlaybackInfoDto(
           startTimeTicks: startPosition?.toRuntimeTicks,
@@ -412,6 +423,24 @@ class PlaybackModelHelper {
           mediaSourceId: newStreamModel?.currentVersionStream?.id,
         ),
       );
+
+      final mediaSegmentsFuture = () async {
+        try {
+          return await api.mediaSegmentsGet(id: item.id).timeout(const Duration(milliseconds: 1200));
+        } catch (_) {
+          return null;
+        }
+      }();
+
+      final trickPlayFuture = () async {
+        try {
+          return await api.getTrickPlay(item: item, ref: ref).timeout(const Duration(milliseconds: 1200));
+        } catch (_) {
+          return null;
+        }
+      }();
+
+      final Response<PlaybackInfoResponse> response = await playbackInfoFuture;
 
       PlaybackInfoResponse? playbackInfo = response.body;
 
@@ -430,9 +459,9 @@ class PlaybackModelHelper {
         defaultSubStreamIndex: subStreamIndex,
       );
 
-      final mediaSegments = await api.mediaSegmentsGet(id: item.id);
+      final mediaSegments = await mediaSegmentsFuture;
 
-      final trickPlayResp = await api.getTrickPlay(item: item, ref: ref);
+      final trickPlayResp = await trickPlayFuture;
 
       final trickPlay = trickPlayResp?.body;
       final chapters = item.overview.chapters ?? [];

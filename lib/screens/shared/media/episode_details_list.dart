@@ -9,6 +9,7 @@ import 'package:fladder/screens/shared/media/episode_posters.dart';
 import 'package:fladder/util/adaptive_layout/adaptive_layout.dart';
 import 'package:fladder/util/humanize_duration.dart';
 import 'package:fladder/util/item_base_model/item_base_model_extensions.dart';
+import 'package:fladder/util/item_base_model/play_item_helpers.dart';
 import 'package:fladder/util/list_padding.dart';
 import 'package:fladder/util/localization_helper.dart';
 
@@ -58,7 +59,15 @@ class EpisodeDetailsList extends ConsumerWidget {
                     episode: episode,
                     showLabel: false,
                     actions: episode.generateActions(context, ref),
-                    onTap: () => episode.navigateTo(context),
+                    onTap: () {
+                      if (episode.status == EpisodeStatus.available) {
+                        final playableQueue =
+                            episodes.where((e) => e.status == EpisodeStatus.available).toList();
+                        episode.play(context, ref, libraryQueue: playableQueue);
+                      } else {
+                        episode.navigateTo(context);
+                      }
+                    },
                     isCurrentEpisode: false,
                   ),
                 ),
@@ -143,7 +152,15 @@ class EpisodeDetailsList extends ConsumerWidget {
               return EpisodePoster(
                 episode: episode,
                 actions: episode.generateActions(context, ref),
-                onTap: () => episode.navigateTo(context),
+                onTap: () {
+                  if (episode.status == EpisodeStatus.available) {
+                    final playableQueue =
+                        episodes.where((e) => e.status == EpisodeStatus.available).toList();
+                    episode.play(context, ref, libraryQueue: playableQueue);
+                  } else {
+                    episode.navigateTo(context);
+                  }
+                },
                 isCurrentEpisode: false,
               );
             },

@@ -7,6 +7,7 @@ import 'package:iconsax_plus/iconsax_plus.dart';
 
 import 'package:fladder/airtrove/lan_cache_button.dart';
 import 'package:fladder/models/item_base_model.dart';
+import 'package:fladder/models/items/episode_model.dart';
 import 'package:fladder/models/items/series_model.dart';
 import 'package:fladder/providers/items/series_details_provider.dart';
 import 'package:fladder/providers/user_provider.dart';
@@ -82,21 +83,33 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
                     ? MediaPlayButton(
                         item: currentEpisode,
                         onPressed: (restart) async {
+                          final queue = details.availableEpisodes
+                              ?.where((e) => e.status == EpisodeStatus.available)
+                              .toList();
                           await currentEpisode.play(
                             detailsContext,
                             ref,
                             startPosition: restart ? Duration.zero : null,
+                            libraryQueue: queue,
                           );
-                          ref.read(providerId.notifier).fetchDetails(widget.item);
+                          if (mounted) {
+                            ref.read(providerId.notifier).fetchDetails(widget.item);
+                          }
                         },
                         onLongPressed: (restart) async {
+                          final queue = details.availableEpisodes
+                              ?.where((e) => e.status == EpisodeStatus.available)
+                              .toList();
                           await currentEpisode.play(
                             detailsContext,
                             ref,
                             showPlaybackOption: true,
                             startPosition: restart ? Duration.zero : null,
+                            libraryQueue: queue,
                           );
-                          ref.read(providerId.notifier).fetchDetails(widget.item);
+                          if (mounted) {
+                            ref.read(providerId.notifier).fetchDetails(widget.item);
+                          }
                         },
                       )
                     : null,
@@ -174,6 +187,46 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
                     : null,
                 communityRating: details.overview.communityRating,
               ),
+              if (details.availableEpisodes?.isNotEmpty ?? false)
+                Builder(builder: (context) {
+                  final playableQueue = details.availableEpisodes!
+                      .where((e) => e.status == EpisodeStatus.available)
+                      .toList();
+                  return EpisodePosters(
+                    contentPadding: padding,
+                    selectedEpisode: currentEpisode,
+                    seasons: details.seasons ?? [],
+                    titleActionsPosition:
+                        AdaptiveLayout.inputDeviceOf(context) == InputDevice.dPad ? null : VerticalDirection.down,
+                    label: context.localized.episode(details.availableEpisodes?.length ?? 2),
+                    revealAlignment: 0.8,
+                    onEpisodeTap: (action, episode) async {
+                      if (episode.status == EpisodeStatus.available) {
+                        await episode.play(
+                          detailsContext,
+                          ref,
+                          libraryQueue: playableQueue,
+                        );
+                        if (mounted) {
+                          ref.read(providerId.notifier).fetchDetails(widget.item);
+                        }
+                      } else {
+                        action();
+                      }
+                    },
+                    playEpisode: (episode) async {
+                      await episode.play(
+                        detailsContext,
+                        ref,
+                        libraryQueue: playableQueue,
+                      );
+                      if (mounted) {
+                        ref.read(providerId.notifier).fetchDetails(widget.item);
+                      }
+                    },
+                    episodes: details.availableEpisodes ?? [],
+                  );
+                }),
               if (details.overview.summary.isNotEmpty)
                 Padding(
                   padding: padding,
@@ -188,29 +241,6 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
                     );
                   }),
                 ),
-              if (details.availableEpisodes?.isNotEmpty ?? false)
-                Builder(builder: (context) {
-                  return EpisodePosters(
-                    contentPadding: padding,
-                    selectedEpisode: currentEpisode,
-                    seasons: details.seasons ?? [],
-                    titleActionsPosition:
-                        AdaptiveLayout.inputDeviceOf(context) == InputDevice.dPad ? null : VerticalDirection.down,
-                    label: context.localized.episode(details.availableEpisodes?.length ?? 2),
-                    revealAlignment: 0.8,
-                    onEpisodeTap: (action, episode) async {
-                      action();
-                    },
-                    playEpisode: (episode) async {
-                      await episode.play(
-                        context,
-                        ref,
-                      );
-                      ref.read(providerId.notifier).fetchDetails(widget.item);
-                    },
-                    episodes: details.availableEpisodes ?? [],
-                  );
-                }),
               if (details.seasons?.isNotEmpty ?? false)
                 SeasonsRow(
                   contentPadding: padding,

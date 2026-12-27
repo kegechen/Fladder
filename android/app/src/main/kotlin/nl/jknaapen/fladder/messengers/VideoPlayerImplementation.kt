@@ -7,7 +7,6 @@ import VideoPlayerApi
 import android.os.Handler
 import android.os.Looper
 import androidx.core.net.toUri
-import androidx.core.os.postDelayed
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -29,7 +28,6 @@ import nl.jknaapen.fladder.utility.getAudioTracks
 import nl.jknaapen.fladder.utility.getSubtitleTracks
 import nl.jknaapen.fladder.utility.setInternalAudioTrack
 import nl.jknaapen.fladder.utility.setInternalSubtitleTrack
-import kotlin.time.Duration.Companion.seconds
 
 class VideoPlayerImplementation(
 ) : VideoPlayerApi {
@@ -77,75 +75,96 @@ class VideoPlayerImplementation(
     }
 
     override fun open(url: String, play: Boolean, callback: (Result<Boolean>) -> Unit) {
-        Handler(Looper.getMainLooper()).postDelayed(delayInMillis = 1.seconds.inWholeMilliseconds) {
+        val runOpen = {
+            var replied = false
+            fun replyOnce(success: Boolean) {
+                if (!replied) {
+                    replied = true
+                    callback(Result.success(success))
+                }
+            }
+
             try {
-                playbackData.value?.let {
-                    VideoPlayerObject.setAudioTrackIndex(it.defaultAudioTrack.toInt(), true)
-                    VideoPlayerObject.setSubtitleTrackIndex(it.defaultSubtrack.toInt(), true)
-                }
-
-                val isHls = url.contains("streamMode=hls", ignoreCase = true) || url.endsWith(
-                    ".m3u8",
-                    ignoreCase = true
-                )
-                val subTitles = playbackData.value?.subtitleTracks ?: listOf()
-                val mediaItemBuilder = MediaItem.Builder()
-                    .setUri(url)
-                    .setTag(playbackData.value?.currentItem?.title)
-                    .setMediaId(playbackData.value?.currentItem?.id ?: "")
-                    .setSubtitleConfigurations(
-                        subTitles.filter { it.external && !it.url.isNullOrEmpty() }.map { sub ->
-                            MediaItem.SubtitleConfiguration.Builder(sub.url!!.toUri())
-                                .setMimeType(guessSubtitleMimeType(sub.url))
-                                .setLanguage(sub.languageCode)
-                                .setLabel(sub.name)
-                                .build()
-                        }
-                    )
-
-                if (isHls) {
-                    mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                }
-
-                val mediaItem = mediaItemBuilder.build()
-
-                player?.playWhenReady = false
-                player?.stop()
-                player?.clearMediaItems()
-                player?.setMediaItem(mediaItem)
-                player?.prepare()
-
-                val startPosition = playbackData.value?.startPosition ?: 0L
-                if (startPosition > 0L) {
-                    player?.seekTo(startPosition)
-                }
-                callback(Result.success(true))
-                subsInitialized = false
-
-                // Apply refresh rate before starting playback so the mode switch doesn't interrupt video
-                val activity = VideoPlayerObject.currentActivity
-                if (PlayerSettingsObject.settings.value?.refreshRateSwitching == true && activity != null) {
-                    val data = playbackData.value
-                    val w = data?.videoWidth?.toInt()
-                    val h = data?.videoHeight?.toInt()
-                    val fps = data?.videoFrameRate?.toFloat()
-                    if (w != null && w > 0 && h != null && h > 0 && fps != null && fps > 0f) {
-                        CoroutineScope(Dispatchers.IO).launch {
-                            activity.applyVideoRefreshRate(w, h, fps)
-                            withContext(Dispatchers.Main) {
-                                player?.playWhenReady = play
-                            }
-                        }
-                        return@postDelayed
+                val exoPlayer = player
+                if (exoPlayer == null) {
+                    // Activity/ExoPlayer has not mounted yet; init(exoPlayer) will start playback
+                    // immediately once the player view is ready. Do not sleep here.
+                    replyOnce(true)
+                } else {
+                    playbackData.value?.let {
+                        VideoPlayerObject.setAudioTrackIndex(it.defaultAudioTrack.toInt(), true)
+                        VideoPlayerObject.setSubtitleTrackIndex(it.defaultSubtrack.toInt(), true)
                     }
+
+                    val isHls = url.contains("streamMode=hls", ignoreCase = true) || url.endsWith(
+                        ".m3u8",
+                        ignoreCase = true
+                    )
+                    val subTitles = playbackData.value?.subtitleTracks ?: listOf()
+                    val mediaItemBuilder = MediaItem.Builder()
+                        .setUri(url)
+                        .setTag(playbackData.value?.currentItem?.title)
+                        .setMediaId(playbackData.value?.currentItem?.id ?: "")
+                        .setSubtitleConfigurations(
+                            subTitles.filter { it.external && !it.url.isNullOrEmpty() }.map { sub ->
+                                MediaItem.SubtitleConfiguration.Builder(sub.url!!.toUri())
+                                    .setMimeType(guessSubtitleMimeType(sub.url))
+                                    .setLanguage(sub.languageCode)
+                                    .setLabel(sub.name)
+                                    .build()
+                            }
+                        )
+
+                    if (isHls) {
+                        mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    }
+
+                    val mediaItem = mediaItemBuilder.build()
+
+                    exoPlayer.playWhenReady = false
+                    exoPlayer.stop()
+                    exoPlayer.clearMediaItems()
+                    exoPlayer.setMediaItem(mediaItem)
+                    exoPlayer.prepare()
+
+                    val startPosition = playbackData.value?.startPosition ?: 0L
+                    if (startPosition > 0L) {
+                        exoPlayer.seekTo(startPosition)
+                    }
+                    subsInitialized = false
+
+                    // Apply refresh rate before starting playback so the mode switch doesn't interrupt video
+                    val activity = VideoPlayerObject.currentActivity
+                    if (PlayerSettingsObject.settings.value?.refreshRateSwitching == true && activity != null) {
+                        val data = playbackData.value
+                        val w = data?.videoWidth?.toInt()
+                        val h = data?.videoHeight?.toInt()
+                        val fps = data?.videoFrameRate?.toFloat()
+                        if (w != null && w > 0 && h != null && h > 0 && fps != null && fps > 0f) {
+                            CoroutineScope(Dispatchers.IO).launch {
+                                activity.applyVideoRefreshRate(w, h, fps)
+                                withContext(Dispatchers.Main) {
+                                    player?.playWhenReady = play
+                                }
+                            }
+                        } else {
+                            exoPlayer.playWhenReady = play
+                        }
+                    } else {
+                        exoPlayer.playWhenReady = play
+                    }
+                    replyOnce(true)
                 }
-                player?.playWhenReady = play
-                return@postDelayed
             } catch (e: Exception) {
                 println("Error playing video $e")
-                callback(Result.success(false))
-                return@postDelayed
+                replyOnce(false)
             }
+        }
+
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runOpen()
+        } else {
+            Handler(Looper.getMainLooper()).post(runOpen)
         }
     }
 
