@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 
+import 'package:fladder/airtrove/lan_cache_button.dart';
 import 'package:fladder/models/item_base_model.dart';
 import 'package:fladder/providers/items/movies_details_provider.dart';
 import 'package:fladder/providers/user_provider.dart';
@@ -113,6 +114,10 @@ class _ItemDetailScreenState extends ConsumerState<MovieDetailScreen> {
                       selected: details.userData.played,
                       selectedIcon: IconsaxPlusBold.tick_circle,
                       icon: IconsaxPlusLinear.tick_circle,
+                    ),
+                    AirtroveLanCacheButton(
+                      mediaType: 'movie',
+                      providerIds: details.providerIds,
                     ),
                     SelectableIconButton(
                       refreshOnEnd: false,

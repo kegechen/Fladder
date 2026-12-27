@@ -12,6 +12,7 @@ import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:volume_controller/volume_controller.dart';
 
+import 'package:fladder/airtrove/playback_source_provider.dart';
 import 'package:fladder/models/item_base_model.dart';
 import 'package:fladder/models/items/chapters_model.dart';
 import 'package:fladder/models/items/media_segments_model.dart';
@@ -571,6 +572,7 @@ class _DesktopControlsState extends ConsumerState<DesktopControls> {
                   ),
                 ),
                 const Spacer(),
+                const PlaybackSourceBadge(),
                 if (playbackModel != null)
                   InkWell(
                     onTap: () => showVideoPlaybackInformation(context),

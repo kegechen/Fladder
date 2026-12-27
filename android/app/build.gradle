@@ -61,7 +61,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "nl.jknaapen.fladder"
+        applicationId = "app.airtrove.fladder"
         minSdkVersion flutter.minSdkVersion
         targetSdk = 37
         versionCode = flutter.versionCode
@@ -70,10 +70,12 @@ android {
 
     signingConfigs {
         release {
-            storeFile file('keystore.jks')
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            storePassword keystoreProperties['storePassword']
+            if (keystorePropertiesFile.exists()) {
+                storeFile file('keystore.jks')
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storePassword keystoreProperties['storePassword']
+            }
         }
     }
     buildTypes {
@@ -81,7 +83,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-            signingConfig signingConfigs.release
+            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
 
             packagingOptions {
                 resources {

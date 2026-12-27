@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:fladder/airtrove/airtrove_settings_section.dart';
 import 'package:fladder/providers/settings/client_settings_provider.dart';
 import 'package:fladder/providers/shared_provider.dart';
 import 'package:fladder/routes/auto_router.gr.dart';
@@ -41,8 +42,10 @@ class _ClientSettingsPageState extends ConsumerState<ClientSettingsPage> {
     final clientSettings = ref.watch(clientSettingsProvider);
 
     return SettingsScaffold(
-      label: "Fladder",
+      label: "Airtrove Player",
       items: [
+        ...buildAirtroveSettingsSection(context, ref),
+        const SizedBox(height: 12),
         ...buildClientSettingsDownload(context, ref, setState),
         ...settingsListGroup(
           context,

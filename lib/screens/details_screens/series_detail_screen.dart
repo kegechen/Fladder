@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 
+import 'package:fladder/airtrove/lan_cache_button.dart';
 import 'package:fladder/models/item_base_model.dart';
 import 'package:fladder/models/items/series_model.dart';
 import 'package:fladder/providers/items/series_details_provider.dart';
@@ -120,6 +121,10 @@ class _SeriesDetailScreenState extends ConsumerState<SeriesDetailScreen> {
                       selected: details.userData.played,
                       selectedIcon: IconsaxPlusBold.tick_circle,
                       icon: IconsaxPlusLinear.tick_circle,
+                    ),
+                    AirtroveLanCacheButton(
+                      mediaType: 'series',
+                      providerIds: details.providerIds,
                     ),
                     SelectableIconButton(
                       onPressed: () {

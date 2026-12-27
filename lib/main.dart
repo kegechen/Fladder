@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:fladder/airtrove/remote_keyboard_overlay.dart';
 import 'package:fladder/bootstrap/app_bootstrap.dart';
 import 'package:fladder/bootstrap/platform/platform_app_wrapper.dart';
 import 'package:fladder/l10n/generated/app_localizations.dart';
@@ -112,7 +113,9 @@ class _FladderApp extends ConsumerWidget {
             delegates: FladderLocalizations.legacyDelegates,
             child: MediaQueryScaler(
               child: LocalizationContextWrapper(
-                child: PipLifecycleController(child: child ?? Container()),
+                child: RemoteKeyboardOverlay(
+                  child: PipLifecycleController(child: child ?? Container()),
+                ),
                 currentLocale: language,
               ),
               enable: ref.read(argumentsStateProvider).leanBackMode,

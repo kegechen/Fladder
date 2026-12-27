@@ -139,7 +139,10 @@ class ConnectivityStatus extends _$ConnectivityStatus {
 
       final remoteUrl = user.credentials.url;
       if (remoteUrl.isNotEmpty) {
-        final checkServer = await fetchSystemInfoDynamic(normalizeUrl(remoteUrl));
+        final checkServer = await fetchSystemInfoDynamic(
+          normalizeUrl(remoteUrl),
+          timeout: const Duration(seconds: 8),
+        );
 
         if (_probeId != id) return;
 
@@ -180,13 +183,16 @@ class ConnectivityStatus extends _$ConnectivityStatus {
   }
 }
 
-Future<PublicSystemInfo?> fetchSystemInfoDynamic(String baseUrl) async {
+Future<PublicSystemInfo?> fetchSystemInfoDynamic(
+  String baseUrl, {
+  Duration timeout = const Duration(seconds: 2),
+}) async {
   if (baseUrl.isEmpty) return null;
   try {
     final uri = buildServerUriFromBase(baseUrl, pathSegments: const ['System', 'Info', 'Public']);
     if (uri == null) return null;
 
-    final response = await http.get(uri).timeout(const Duration(seconds: 2));
+    final response = await http.get(uri).timeout(timeout);
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return PublicSystemInfo.fromJson(jsonDecode(response.body));

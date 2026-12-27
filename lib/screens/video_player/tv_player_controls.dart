@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
+import 'package:fladder/airtrove/playback_source_provider.dart';
 import 'package:fladder/models/item_base_model.dart';
 import 'package:fladder/models/items/media_segments_model.dart';
 import 'package:fladder/models/media_playback_model.dart';
@@ -388,6 +389,7 @@ class _TvPlayerControlsState extends ConsumerState<TvPlayerControls> {
                     maxLines: 2,
                   ),
                 ),
+                const PlaybackSourceBadge(),
                 if (playbackModel.label(context) != null)
                   InkWell(
                     onTap: () => showVideoPlaybackInformation(context),
