@@ -388,7 +388,7 @@ class _RemoteKeyboardOverlayState extends ConsumerState<RemoteKeyboardOverlay> {
     } else if (target.editable.widget.onSubmitted != null) {
       target.editable.widget.onSubmitted!(text);
     } else {
-      target.editable.performAction(target.editable.widget.textInputAction);
+      target.editable.performAction(target.editable.widget.textInputAction ?? TextInputAction.done);
     }
   }
 
