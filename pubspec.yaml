@@ -235,7 +235,8 @@ flutter:
     - assets/fonts/
     - config/
     - assets/mp-font.ttf
-    - assets/
+    - assets/gradient.png
+    - assets/Icon.svg
 
   fonts:
     - family: Rubik
