@@ -7103,8 +7103,8 @@ UserPolicy _$UserPolicyFromJson(Map<String, dynamic> json) => UserPolicy(
           .toList() ??
       [],
   remoteClientBitrateLimit: (json['RemoteClientBitrateLimit'] as num?)?.toInt(),
-  authenticationProviderId: json['AuthenticationProviderId'] as String,
-  passwordResetProviderId: json['PasswordResetProviderId'] as String,
+  authenticationProviderId: json['AuthenticationProviderId'] as String? ?? '',
+  passwordResetProviderId: json['PasswordResetProviderId'] as String? ?? '',
   syncPlayAccess: syncPlayUserAccessTypeNullableFromJson(
     json['SyncPlayAccess'],
   ),

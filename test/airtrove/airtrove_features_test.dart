@@ -7,8 +7,76 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fladder/airtrove/lan_cache_service.dart';
 import 'package:fladder/airtrove/playback_source_provider.dart';
 import 'package:fladder/airtrove/remote_keyboard_server.dart';
+import 'package:fladder/jellyfin/jellyfin_open_api.swagger.dart';
 
 void main() {
+  group('Airtrove Jellyfin AuthenticateByName compatibility', () {
+    test('parses Airfin UserPolicy without AuthenticationProviderId / PasswordResetProviderId', () {
+      final auth = AuthenticationResult.fromJson({
+        'User': {
+          'Name': 'tester',
+          'ServerId': 'srv-1',
+          'Id': 'u-1',
+          'HasPassword': true,
+          'HasConfiguredPassword': true,
+          'HasConfiguredEasyPassword': false,
+          'EnableAutoLogin': false,
+          'Policy': {
+            'IsAdministrator': true,
+            'IsHidden': false,
+            'IsDisabled': false,
+            'EnableAllFolders': true,
+            'EnabledFolders': <String>[],
+            'EnableMediaPlayback': true,
+            'EnableVideoPlaybackTranscoding': false,
+            'EnableAudioPlaybackTranscoding': false,
+            'EnablePlaybackRemuxing': false,
+            'EnableRemoteAccess': true,
+          },
+          'Configuration': {
+            'PlayDefaultAudioTrack': true,
+            'DisplayMissingEpisodes': false,
+            'HidePlayedInLatest': true,
+            'RememberAudioSelections': true,
+            'RememberSubtitleSelections': true,
+            'EnableNextEpisodeAutoPlay': true,
+          },
+        },
+        'SessionInfo': {
+          'Id': 'sess-1',
+          'UserId': 'u-1',
+          'UserName': 'tester',
+          'Client': 'Airtrove Player',
+          'DeviceName': 'Android',
+          'DeviceId': 'dev-1',
+          'ApplicationVersion': '0.12.1',
+          'IsActive': true,
+          'SupportsRemoteControl': false,
+        },
+        'AccessToken': 'tok-123',
+        'ServerId': 'srv-1',
+      });
+      expect(auth.accessToken, 'tok-123');
+      expect(auth.user?.name, 'tester');
+      expect(auth.user?.policy?.authenticationProviderId, '');
+      expect(auth.user?.policy?.passwordResetProviderId, '');
+
+      final withExplicitNulls = UserPolicy.fromJson({
+        'AuthenticationProviderId': null,
+        'PasswordResetProviderId': null,
+      });
+      expect(withExplicitNulls.authenticationProviderId, '');
+      expect(withExplicitNulls.passwordResetProviderId, '');
+
+      final standard = UserPolicy.fromJson({
+        'AuthenticationProviderId': 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
+        'PasswordResetProviderId': 'Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider',
+      });
+      expect(standard.authenticationProviderId, 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider');
+      expect(standard.passwordResetProviderId, 'Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider');
+    });
+  });
+
   group('playback_source_provider classification', () {
     test('detects RFC1918 LAN direct play vs cloud redirect vs server stream', () {
       expect(isPrivateLanHost('192.168.50.10'), isTrue);

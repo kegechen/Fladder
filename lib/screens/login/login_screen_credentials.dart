@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 
+import 'package:fladder/airtrove/airtrove_settings_provider.dart';
+import 'package:fladder/airtrove/airtrove_settings_section.dart';
+import 'package:fladder/airtrove/remote_keyboard_overlay.dart';
 import 'package:fladder/models/account_model.dart';
 import 'package:fladder/providers/api_provider.dart';
 import 'package:fladder/providers/auth_provider.dart';
@@ -48,6 +53,7 @@ class _LoginScreenCredentialsState extends ConsumerState<LoginScreenCredentials>
   final FocusNode focusNode = FocusNode();
 
   bool loggingIn = false;
+  bool _openingRemoteKeyboard = false;
 
   @override
   void initState() {
@@ -67,20 +73,15 @@ class _LoginScreenCredentialsState extends ConsumerState<LoginScreenCredentials>
     ref.read(authProvider.notifier).setServer(pendingLink.serverUrl);
     try {
       if (passwordController.text.isNotEmpty) {
-        setState(() {
-          loggingIn = true;
-        });
         await loginUsingCredentials();
       } else {
         focusNode.requestFocus();
       }
     } catch (e) {
       log("Error during auto-login with auth link: $e");
-      FladderSnack.show(context.localized.error);
-    } finally {
-      setState(() {
-        loggingIn = false;
-      });
+      if (mounted) {
+        FladderSnack.show(context.localized.error, context: context);
+      }
     }
   }
 
@@ -160,6 +161,19 @@ class _LoginScreenCredentialsState extends ConsumerState<LoginScreenCredentials>
                   ),
                 ),
               ),
+              if (!kIsWeb)
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: Tooltip(
+                    message: '手机扫码输入（移动键盘）',
+                    child: IconButton.filledTonal(
+                      onPressed: _openingRemoteKeyboard ? null : _openRemoteKeyboardQr,
+                      icon: const Icon(
+                        IconsaxPlusLinear.keyboard,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -337,42 +351,54 @@ class _LoginScreenCredentialsState extends ConsumerState<LoginScreenCredentials>
     );
   }
 
-  Future<void> Function()? get enterCredentialsTryLogin => emptyFields() ? null : () => loginUsingCredentials();
+  Future<void> Function()? get enterCredentialsTryLogin =>
+      (emptyFields() || loggingIn) ? null : () => loginUsingCredentials();
 
   Future<void> loginUsingCredentials() async {
+    if (loggingIn) return;
     setState(() {
       loggingIn = true;
     });
 
-    final response = await ref.read(authProvider.notifier).authenticateByName(
-          usernameController.text,
-          passwordController.text,
-        );
+    try {
+      final response = await ref.read(authProvider.notifier).authenticateByName(
+            usernameController.text,
+            passwordController.text,
+          );
+      if (!mounted) return;
 
-    if (response?.isSuccessful == false) {
-      FladderSnack.show(
-          "(${response?.base.statusCode}) ${response?.base.reasonPhrase ?? context.localized.somethingWentWrongPasswordCheck}",
-          context: context);
-      setState(() {
-        loggingIn = false;
-      });
-      return;
-    }
+      if (response?.isSuccessful == false) {
+        FladderSnack.show(
+            "(${response?.base.statusCode}) ${response?.base.reasonPhrase ?? context.localized.somethingWentWrongPasswordCheck}",
+            context: context);
+        return;
+      }
 
-    if (response?.body == null) {
-      setState(() {
-        loggingIn = false;
-      });
-      return;
-    }
+      if (response?.body == null) {
+        FladderSnack.show('登录响应为空，请检查用户名与应用密码', context: context);
+        return;
+      }
 
-    final tempSeerrUrl = ref.read(authProvider.select((value) => value.tempSeerrUrl));
-    if (tempSeerrUrl != null && tempSeerrUrl.isNotEmpty) {
-      await _tryAuthenticateSeerr(tempSeerrUrl);
-    }
+      final tempSeerrUrl = ref.read(authProvider.select((value) => value.tempSeerrUrl));
+      if (tempSeerrUrl != null && tempSeerrUrl.isNotEmpty) {
+        await _tryAuthenticateSeerr(tempSeerrUrl);
+        if (!mounted) return;
+      }
 
-    if (context.mounted) {
-      await loggedInGoToHome(context, ref);
+      if (context.mounted) {
+        await loggedInGoToHome(context, ref);
+      }
+    } catch (e, st) {
+      log("Error during loginUsingCredentials: $e", stackTrace: st);
+      if (mounted) {
+        FladderSnack.show('登录失败：$e', context: context);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          loggingIn = false;
+        });
+      }
     }
   }
 
@@ -421,6 +447,41 @@ class _LoginScreenCredentialsState extends ConsumerState<LoginScreenCredentials>
     setState(() {
       loggingIn = false;
     });
+  }
+
+  Future<void> _openRemoteKeyboardQr() async {
+    if (_openingRemoteKeyboard) return;
+    setState(() {
+      _openingRemoteKeyboard = true;
+    });
+    try {
+      if (!ref.read(airtroveSettingsProvider).remoteKeyboardEnabled) {
+        await ref.read(airtroveSettingsProvider.notifier).setRemoteKeyboardEnabled(true);
+        if (!mounted) return;
+      }
+      var runtime = ref.read(remoteKeyboardRuntimeProvider);
+      for (var i = 0; i < 15 && (!runtime.running || runtime.pairUrl.isEmpty); i++) {
+        await Future.delayed(const Duration(milliseconds: 100));
+        if (!mounted) return;
+        runtime = ref.read(remoteKeyboardRuntimeProvider);
+      }
+      if (!mounted) return;
+      if (runtime.running && runtime.pairUrl.isNotEmpty) {
+        if (runtime.displayAddress.contains('127.0.0.1')) {
+          FladderSnack.show('当前未检测到局域网 IP，请确认设备已连接 WiFi 或网线', context: context);
+          return;
+        }
+        await showRemoteKeyboardQrDialog(context, runtime);
+      } else {
+        FladderSnack.show('手机移动键盘启动失败或仍在初始化，请检查网络后重试', context: context);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _openingRemoteKeyboard = false;
+        });
+      }
+    }
   }
 
   bool emptyFields() => usernameController.text.isEmpty;

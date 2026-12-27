@@ -82,7 +82,7 @@ List<Widget> buildAirtroveSettingsSection(BuildContext context, WidgetRef ref) {
             label: const Text('查看手机键盘配对二维码'),
             subLabel: Text(kbRuntime.displayAddress),
             trailing: const Icon(IconsaxPlusLinear.scan_barcode),
-            onTap: () => _showRemoteKeyboardQrDialog(context, kbRuntime),
+            onTap: () => showRemoteKeyboardQrDialog(context, kbRuntime),
           ),
       ],
     ],
@@ -251,7 +251,7 @@ Future<void> _showLanCacheStatusDialog(BuildContext context, AirtroveSettings se
   }
 }
 
-Future<void> _showRemoteKeyboardQrDialog(BuildContext context, RemoteKeyboardRuntimeState runtime) {
+Future<void> showRemoteKeyboardQrDialog(BuildContext context, RemoteKeyboardRuntimeState runtime) {
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
