@@ -45,19 +45,22 @@ jobs:
         run: flutter test test/airtrove/
 
       - name: Decode release keystore if configured
-        if: ${{ secrets.KEYSTORE_BASE_64 != '' }}
         env:
           ENCODED_STRING: ${{ secrets.KEYSTORE_BASE_64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEYSTORE_ALIAS: ${{ secrets.RELEASE_KEYSTORE_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          echo "$ENCODED_STRING" | base64 -d > android/app/keystore.jks
-          cat > android/app/key.properties <<EOF
+          if [ -n "$ENCODED_STRING" ]; then
+            echo "$ENCODED_STRING" | base64 -d > android/app/keystore.jks
+            cat > android/app/key.properties <<EOF
           storePassword=$RELEASE_KEYSTORE_PASSWORD
           keyPassword=$RELEASE_KEY_PASSWORD
           keyAlias=$RELEASE_KEYSTORE_ALIAS
           EOF
+          else
+            echo "No release keystore configured; falling back to debug signing."
+          fi
 
       - name: Build Android APK (arm64-v8a + armeabi-v7a)
         run: |
